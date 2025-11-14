@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  comfyui-serverless:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8188:8188"
+    environment:
+      - DOWNLOAD_MODELS=true
+      - CUDA_VISIBLE_DEVICES=0
+      - PYTHONUNBUFFERED=1
+      - COMFYUI_DEBUG=false
+      - MAX_EXECUTIONS_PER_INSTANCE=100
+    volumes:
+      - ./models:/comfyui/models
+      - ./input:/comfyui/input
+      - ./output:/comfyui/output
+      - ./temp:/comfyui/temp
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8188/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Optional: Model management service
+  model-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python download_models.py
+    environment:
+      - DOWNLOAD_MODELS=true
+    volumes:
+      - ./models:/comfyui/models
+    profiles:
+      - tools
+
+  # Optional: Development web UI
+  comfyui-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8189:8188"
+    environment:
+      - COMFYUI_DEV=true
+    volumes:
+      - ./models:/comfyui/models
+      - ./custom_nodes:/comfyui/custom_nodes
+    profiles:
+      - dev
